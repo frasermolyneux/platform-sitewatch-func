@@ -16,7 +16,7 @@ jobs:
         with:
           test-reporting: "true"
           dotnet-project: "MX.Platform.SiteWatch.App"
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
           src-folder: "src"
           skip-nuget-artifact-upload: "true"
 

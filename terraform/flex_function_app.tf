@@ -35,7 +35,7 @@ resource "azurerm_function_app_flex_consumption" "app" {
   storage_authentication_type = "SystemAssignedIdentity"
 
   runtime_name           = "dotnet-isolated"
-  runtime_version        = "10.0"
+  runtime_version        = "11.0"
   instance_memory_in_mb  = 512
   maximum_instance_count = 1
 
