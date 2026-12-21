@@ -26,6 +26,8 @@ jobs:
             terraform:terraform/**
 
   build-and-test:
+    # Distinct from PR Verify's required check so a feature push cannot shadow it.
+    name: Feature build and test
     needs: detect-changes
     if: needs.detect-changes.outputs.src == 'true'
     permissions:

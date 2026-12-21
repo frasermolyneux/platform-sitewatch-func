@@ -1,5 +1,7 @@
 # platform-sitewatch-func agent brief
 
+Follow the shared [delivery workflow](https://github.com/frasermolyneux/.github/blob/main/docs/delivery-workflow.md).
+
 ## Purpose and ownership
 
 This repository owns the scheduled Azure Functions workload that probes external sites, publishes
@@ -60,6 +62,15 @@ Backend initialization and planning require the appropriate Azure/OIDC context. 
 - External target URLs and replacement tokens may be sensitive; keep secrets in app settings or
   Key Vault rather than source control.
 - Deployments are performed by GitHub Actions; do not deploy from routine development commands.
+- Preserve the [PR event matrix](docs/development-workflows.md#pull-request-events). Only PR
+  Verify source events publish the required `build-and-test` check; no other job may use that
+  name. PR Controls handles label additions: `run-prd-plan` verifies current source validation
+  without rebuilding or deploying. Use `dotnet-func-ci` for the `deploy-dev` same-run
+  artifact and TRX evidence; post the PR test summary only on source events.
+  Keep cancellation away from Terraform and deployment jobs, including
+  pending work.
+- Development is ephemeral: check the last scheduled teardown and subsequent deployments
+  before treating missing Dev resources as drift. A PR plan does not restore Dev.
 - Sitewatch and platform-monitoring own availability measurement, targets, cadence, operational
   thresholds and alerts. Status consumes these signals; never move workload probing into the
   status runtime to avoid monitoring cost. Surface any coverage/cost trade-off for approval.

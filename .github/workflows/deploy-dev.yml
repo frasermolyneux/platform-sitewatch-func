@@ -7,6 +7,8 @@ permissions: {}
 
 jobs:
   build-and-test:
+    # Distinct from PR Verify's required check; dispatch can target a PR head commit.
+    name: Dev build and test
     permissions:
       contents: read
       id-token: write
