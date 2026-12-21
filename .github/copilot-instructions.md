@@ -22,7 +22,9 @@
 - Follow the [PR event matrix](../docs/development-workflows.md#pull-request-events). Only PR
   Verify source events publish `build-and-test` and post the PR test summary. PR Controls handles labels:
   `run-prd-plan` verifies the current tested merge with job-only `actions: read`, without
-  checkout, rebuild or Dev work; `deploy-dev` uses the shared Function CI build for its
+  checkout, rebuild or Dev work. Require same-attempt verification for label plans. After
+  acquiring the Production slot, both source and label plans must recheck the open, non-draft
+  PR, label, head and tested merge. `deploy-dev` uses the shared Function CI build for its
   same-run artifact and TRX evidence. Preserve scheduled Dev teardown.
 
 ## Terraform toolchain

@@ -65,8 +65,10 @@ Backend initialization and planning require the appropriate Azure/OIDC context. 
 - Preserve the [PR event matrix](docs/development-workflows.md#pull-request-events). Only PR
   Verify source events publish the required `build-and-test` check; no other job may use that
   name. PR Controls handles label additions: `run-prd-plan` verifies current source validation
-  without rebuilding or deploying. Use `dotnet-func-ci` for the `deploy-dev` same-run
-  artifact and TRX evidence; post the PR test summary only on source events.
+  without rebuilding or deploying. Require verification from the same PR Controls attempt
+  for label plans. After entering Production, recheck the open, non-draft PR, `run-prd-plan`
+  label, head and tested merge for both source and label plans. Use `dotnet-func-ci` for the
+  `deploy-dev` same-run artifact and TRX evidence; post the PR test summary only on source events.
   Keep cancellation away from Terraform and deployment jobs, including
   pending work.
 - Development is ephemeral: check the last scheduled teardown and subsequent deployments
