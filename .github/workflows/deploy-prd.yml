@@ -54,6 +54,8 @@ jobs:
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
   build-and-test:
+    # Distinct from PR Verify's required check; dispatch can target a PR head commit.
+    name: Promotion build and test
     permissions:
       contents: read
       id-token: write

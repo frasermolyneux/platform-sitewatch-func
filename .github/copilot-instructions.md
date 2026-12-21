@@ -19,6 +19,11 @@
   Key Vault integration; it uses separate dev/prd backends and workload/monitoring remote state.
 - Keep target secrets and URL tokens in app settings or Key Vault.
 - Never commit credentials or generated `bin/`, `obj/`, `.terraform/`, or state files.
+- Follow the [PR event matrix](../docs/development-workflows.md#pull-request-events). Only PR
+  Verify source events publish `build-and-test` and post the PR test summary. PR Controls handles labels:
+  `run-prd-plan` verifies the current tested merge with job-only `actions: read`, without
+  checkout, rebuild or Dev work; `deploy-dev` uses the shared Function CI build for its
+  same-run artifact and TRX evidence. Preserve scheduled Dev teardown.
 
 ## Terraform toolchain
 

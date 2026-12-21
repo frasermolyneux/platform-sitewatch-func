@@ -6,16 +6,45 @@ Target: Engineers working on platform-sitewatch-func (Azure Functions uptime che
 
 ### Feature Development feature/*, bugfix/*, hotfix/*
 - **build-and-test.yml**: Runs on push to feature/bugfix/hotfix branches
-  - Build and test via `dotnet-func-ci` targeting .NET 11
+  - Build and test via `dotnet-func-ci` targeting .NET 11 when source or contract files change
   - Runs a Development Terraform plan when Terraform files change; no deployments
 
-### Pull Requests → main
-- **pr-verify.yml**: Validation pipeline (runs on PR open/updates/reopen/label changes)
-  - Build and test
-  - Terraform plan for dev by default (skips drafts)
-  - Terraform plan+apply + deploy to dev when PR has `deploy-dev` label
-  - Terraform plan for prd when PR has `run-prd-plan` label
-  - Concurrency groups prevent parallel dev/prd plans and deployments
+### Pull request events
+
+Source events (`opened`, `synchronize`, `reopened`, `ready_for_review`) run `pr-verify.yml`,
+the only workflow that publishes the required `build-and-test` check. Label additions run
+`pr-controls.yml` (**PR Controls**), which calls `pr-verify.yml` only for an eligible control.
+A separate workflow means a label never supersedes PR Verify's check suite. The table assumes
+a non-draft PR and successful prerequisites.
+
+| Event | Workflow | Build and report | Development | Production |
+| --- | --- | --- | --- | --- |
+| Source, no control labels | PR Verify | Required `build-and-test` and summary | Plan | None |
+| Source, `run-prd-plan` present | PR Verify | Required build and summary | Plan | Plan |
+| Source, `deploy-dev` present | PR Verify | Required build and summary | Apply and deploy | Plan only if `run-prd-plan` is also present |
+| Add `deploy-dev` | PR Controls | `Dev deployment / build-and-test` produces the same-run Function App and TRX evidence, no PR test comment | Apply and deploy | None, even with `run-prd-plan` present |
+| Add `run-prd-plan` | PR Controls | Verify prior source validation only | None, even with `deploy-dev` present | Plan only after verification |
+| Add another label | PR Controls | None | None | None |
+| Remove any label | None | None | None | None |
+| Draft | Either | None | None | None |
+
+Adding `run-prd-plan` runs a verification job with only `actions: read`, no checkout and
+no environment. The latest attempt of the latest same-repository PR Verify source run must
+have a successful `build-and-test` on the exact tested merge for the current head. The
+verifier waits up to 15 minutes for missing or in-flight validation. It never falls back
+to an older success if the latest evidence is stale, cancelled, skipped or failed.
+
+Source and Dev deployment builds use the same pinned `dotnet-func-ci` action and Function
+host checks. Both retain versioning and fail on missing, empty or entirely skipped tests.
+Only source builds post the PR test summary, including on failure. A failed build cannot
+plan or deploy.
+
+Dependabot PRs retain the default Dev plan and are eligible for Production plans, but cannot
+deploy to Dev. With `deploy-dev` present they skip both Dev paths. Only newer source builds
+can cancel older source builds. PR Terraform and deployment jobs queue in the shared environment groups
+(`queue: max`) so a new source or label event does not displace pending work. `pr-verify.yml`
+accepts calls only from PR Controls on a matching label event. No other workflow names a job
+`build-and-test`, so feature pushes and dispatches cannot shadow the required check.
 
 ### Production Promotion
 - **deploy-prd.yml**: Promotion pipeline
@@ -35,6 +64,11 @@ Target: Engineers working on platform-sitewatch-func (Azure Functions uptime che
 - **destroy-development.yml**: Destroys Development daily at 23:45 UTC or on manual dispatch.
 - **destroy-environment.yml**: Destroys the selected Development or Production environment on manual dispatch.
 
+Development is ephemeral. After a successful scheduled teardown, absence is expected until
+the next successful Dev apply and deployment (including the Dev stage of Friday's scheduled
+promotion). Check run history for actual times and outcomes. A Dev plan can show recreation
+without restoring anything; adding `run-prd-plan` does not touch Dev.
+
 ## Standard Developer Flow
 
 ### Local Development
@@ -52,13 +86,13 @@ dotnet test --filter "FullyQualifiedName!~IntegrationTests"
 graph TD
     A[Create feature branch] --> B[Make commits]
     B --> C{Push to feature/bugfix/hotfix}
-    C --> D[build-and-test runs]
+    C --> D[Feature build and test runs]
     D --> E[Open PR to main]
     E --> F[pr-verify triggers]
     F --> G[Build & Test]
     G --> H[Dev TF Plan]
     H --> I{Add deploy-dev label?}
-    I -->|Yes| J[Dev TF Apply + Deploy Dev]
+    I -->|Yes| J[PR Controls: Dev build + TF apply + deploy]
     I -->|No| K[Review & Approve]
     J --> K
     K --> L[Merge PR]
@@ -80,13 +114,18 @@ graph TD
 
 ## Copilot & Label Guidance
 
-- `deploy-dev` label: runs Terraform plan+apply for Development and deploys the function app to dev during PR validation.
-- `run-prd-plan` label: runs Terraform plan for Production during PR validation.
-- Draft PRs skip Terraform actions. Dependabot PRs can run the default Development plan and the label-triggered Production plan, but cannot run the Development deployment.
+- Add `run-prd-plan` after the latest real, non-draft `build-and-test` succeeds on the exact
+  tested PR merge. PR Controls verifies that evidence before planning; it does not rebuild,
+  report tests or touch Dev. If verification fails, resolve the missing validation (for
+  example, wait for the current source build or push to refresh a stale merge), then remove
+  and re-add the label if a plan is still needed.
+- A label does not refresh source validation. Do not use `deploy-dev` to request a plan:
+  it applies Terraform and deploys the Function App using the same run's artifact.
 
 ## Composite Actions (frasermolyneux/actions)
 
 - **dotnet-func-ci**: Build and test the function app.
+- **verify-pr-validation**: Verify source build evidence before a label-only Production plan.
 - **terraform-plan** / **terraform-plan-and-apply**: Init, plan, and optionally apply Terraform.
 - Terraform actions use the root's committed `.terraform-version` and provider lock file with readonly initialization. Plans, including PR plans, are stored in the private `tfplan` container in the initialized backend account; the environment's OIDC identity needs blob data write access, Azure CLI, and network access. Saved plans may contain secrets and require appropriate access and retention controls.
 - Optional Terraform additional arguments are parsed as quoted data, not shell expressions; shell expansion, pipes and redirection are not supported.
@@ -98,7 +137,8 @@ graph TD
 | Scenario           | Workflow       | Trigger                  | Terraform     | Deploy               |
 | ------------------ | -------------- | ------------------------ | ------------- | -------------------- |
 | Feature commit     | build-and-test | Push to feature/bugfix/hotfix | Dev plan when Terraform changes | ❌ |
-| PR validation      | pr-verify      | PR to main               | Dev plan      | Optional dev (label) |
+| PR validation      | pr-verify      | [PR source events](#pull-request-events) | Dev plan; Prd plan with `run-prd-plan` | Dev with `deploy-dev` |
+| PR label controls  | pr-controls    | [Label addition](#pull-request-events) | Verified Prd plan or Dev apply | Dev with `deploy-dev` |
 | Merge to main      | deploy-prd     | Push changing src, contract, or terraform | As needed | Dev+Prd, health-gated |
 | Weekly maintenance | deploy-prd     | Friday 5am UTC           | Dev+Prd apply | Dev+Prd, health-gated |
 | Manual promotion   | deploy-prd     | Manual dispatch          | Dev+Prd apply | Dev+Prd, health-gated |
