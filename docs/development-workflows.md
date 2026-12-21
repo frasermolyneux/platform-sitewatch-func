@@ -34,6 +34,13 @@ have a successful `build-and-test` on the exact tested merge for the current hea
 verifier waits up to 15 minutes for missing or in-flight validation. It never falls back
 to an older success if the latest evidence is stale, cancelled, skipped or failed.
 
+To retry a label-requested Production plan, **re-run all jobs** in PR Controls. A partial
+retry that reuses verification from an earlier attempt fails before Terraform runs.
+After acquiring the Production slot, both source and label plans confirm that the PR is
+still open, non-draft and labeled `run-prd-plan`, with the same head and tested merge.
+Removing the label starts no work but invalidates a waiting plan. If GitHub cannot confirm
+the request, the plan fails.
+
 Source and Dev deployment builds use the same pinned `dotnet-func-ci` action and Function
 host checks. Both retain versioning and fail on missing, empty or entirely skipped tests.
 Only source builds post the PR test summary, including on failure. A failed build cannot
